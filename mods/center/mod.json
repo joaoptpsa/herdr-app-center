@@ -32,7 +32,7 @@
       "title": "Center: Reset Width",
       "command": "center.reset",
       "group": "Center",
-      "words": "default 120 columns"
+      "words": "reset centered width default 132 columns"
     },
     {
       "title": "Center: Toggle Auto-Center",

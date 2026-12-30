@@ -7,8 +7,8 @@
  */
 
 import {View, div} from 'gpui-kit';
-import {checking, closeOverlay, focused, nextCommand, openOverlay, panes, props, setShared, settings, shared, terminals, theme} from 'herdr';
-import {CONFIG_SHARED_KEY, CenterController, RESIZE_DEBOUNCE_MS, RUNTIME_SHARED_KEY, VIEWPORT_CHANGE_THRESHOLD_PX, normalizeRuntime} from './logic.js';
+import {appHome, checking, closeOverlay, focused, nextCommand, openOverlay, panes, props, readTextFile, setShared, settings, shared, terminals, theme} from 'herdr';
+import {CONFIG_SHARED_KEY, CenterController, RESIZE_DEBOUNCE_MS, RUNTIME_SHARED_KEY, VIEWPORT_CHANGE_THRESHOLD_PX, buildConfigFilePath, normalizeRuntime, parseFileConfig} from './logic.js';
 
 /**
  * Mod entry point serving both the invisible kept controller window and the
@@ -28,6 +28,8 @@ export default class CenterMod extends View {
     this.token_ = null;
     /** @type {!CenterController} */
     this.controller_ = new CenterController(Date.now().toString(36));
+    /** @type {!Object} */
+    this.fileConfig_ = {};
     /** @type {?number} */
     this.lastViewportWidth_ = null;
     /** @type {number} */
@@ -59,8 +61,19 @@ export default class CenterMod extends View {
       closedToken: null,
     });
     cx.spawn(async () => {
+      await this.reloadFileConfig_();
+      if (this.closed_) {
+        return;
+      }
+      const initialSnapshot = this.readSnapshot_();
+      const initialEffects = this.controller_.reconcile(initialSnapshot);
+      this.applyEffects_(initialEffects);
       for (;;) {
         const command = await nextCommand();
+        if (this.closed_) {
+          return;
+        }
+        await this.reloadFileConfig_();
         if (this.closed_) {
           return;
         }
@@ -69,6 +82,28 @@ export default class CenterMod extends View {
         this.applyEffects_(effects);
       }
     });
+  }
+
+  /**
+   * Reloads `${appHome()}/center.json`, falling back to `{}` when absent or
+   * invalid. Guarded so `readTextFile` never runs under `herdr-app check`.
+   * @return {!Promise<void>}
+   */
+  async reloadFileConfig_() {
+    if (checking()) {
+      return;
+    }
+    const configPath = buildConfigFilePath(appHome());
+    if (!configPath) {
+      this.fileConfig_ = {};
+      return;
+    }
+    try {
+      const rawText = await readTextFile(configPath);
+      this.fileConfig_ = parseFileConfig(rawText);
+    } catch (error) {
+      this.fileConfig_ = {};
+    }
   }
 
   /**
@@ -81,6 +116,7 @@ export default class CenterMod extends View {
       panes: panes(),
       terminals: terminals(),
       settings: settings(),
+      fileConfig: this.fileConfig_,
       config: shared(CONFIG_SHARED_KEY),
       runtime: shared(RUNTIME_SHARED_KEY),
     };

@@ -7,14 +7,17 @@
  * is testable without GPUI or the Herdr runtime.
  */
 
-/** Shared-store key for persisted user configuration. */
+/** Shared-store key for persisted interactive overrides. */
 export const CONFIG_SHARED_KEY = 'center.config';
 
 /** Shared-store key for live sentinel-to-controller coordination. */
 export const RUNTIME_SHARED_KEY = 'center.runtime';
 
+/** Declarative user config filename under `${appHome()}`. */
+export const CONFIG_FILE_NAME = 'center.json';
+
 /** Default centered terminal width in columns. */
-export const DEFAULT_COLUMNS = 120;
+export const DEFAULT_COLUMNS = 132;
 
 /** Minimum allowed column width. */
 export const MIN_COLUMNS = 40;
@@ -22,8 +25,14 @@ export const MIN_COLUMNS = 40;
 /** Maximum allowed column width. */
 export const MAX_COLUMNS = 300;
 
-/** Column step applied by `center.wider` and `center.narrower`. */
-export const STEP_COLUMNS = 10;
+/** Default column step applied by `center.wider` and `center.narrower`. */
+export const DEFAULT_STEP_COLUMNS = 10;
+
+/** Minimum allowed column step. */
+export const MIN_STEP_COLUMNS = 1;
+
+/** Maximum allowed column step. */
+export const MAX_STEP_COLUMNS = 100;
 
 /** Minimum allowed explicit pixel width at zoom 1. */
 export const MIN_WIDTH_PX = 320;
@@ -31,8 +40,14 @@ export const MIN_WIDTH_PX = 320;
 /** Maximum allowed explicit pixel width at zoom 1. */
 export const MAX_WIDTH_PX = 4000;
 
-/** Pixel step applied when an explicit `widthPx` override is active. */
-export const STEP_WIDTH_PX = 80;
+/** Default pixel step applied when an explicit `widthPx` is active. */
+export const DEFAULT_STEP_WIDTH_PX = 80;
+
+/** Minimum allowed pixel step. */
+export const MIN_STEP_WIDTH_PX = 10;
+
+/** Maximum allowed pixel step. */
+export const MAX_STEP_WIDTH_PX = 500;
 
 /** Fallback terminal font size in logical px at zoom 1. */
 export const DEFAULT_FONT_SIZE = 14;
@@ -85,22 +100,141 @@ function isRecord(value) {
 }
 
 /**
- * Normalizes a persisted configuration value into a validated config object.
+ * Builds the path to `center.json` inside the Herdr app config directory.
+ * @param {*} appHomeDir
+ * @return {?string}
+ */
+export function buildConfigFilePath(appHomeDir) {
+  if (typeof appHomeDir !== 'string') {
+    return null;
+  }
+  const trimmed = appHomeDir.replace(/\/+$/, '');
+  if (!trimmed) {
+    return null;
+  }
+  return `${trimmed}/${CONFIG_FILE_NAME}`;
+}
+
+/**
+ * Extracts and clamps valid partial fields from a parsed `center.json` value.
+ * Unknown or invalid fields are ignored.
  * @param {*} rawConfig
- * @return {!{columns: number, widthPx: ?number, autoCenter: boolean}}
+ * @return {!Object}
+ */
+export function normalizeFileConfig(rawConfig) {
+  if (!isRecord(rawConfig)) {
+    return {};
+  }
+  const result = {};
+  if (isPositiveFinite(rawConfig['columns'])) {
+    result.columns = Math.round(
+        clampNumber(rawConfig['columns'], MIN_COLUMNS, MAX_COLUMNS));
+  }
+  if (rawConfig['widthPx'] === null) {
+    result.widthPx = null;
+  } else if (isPositiveFinite(rawConfig['widthPx'])) {
+    result.widthPx = Math.round(
+        clampNumber(rawConfig['widthPx'], MIN_WIDTH_PX, MAX_WIDTH_PX));
+  }
+  if (typeof rawConfig['autoCenter'] === 'boolean') {
+    result.autoCenter = rawConfig['autoCenter'];
+  }
+  if (isPositiveFinite(rawConfig['stepColumns'])) {
+    result.stepColumns = Math.round(
+        clampNumber(
+            rawConfig['stepColumns'], MIN_STEP_COLUMNS, MAX_STEP_COLUMNS));
+  }
+  if (isPositiveFinite(rawConfig['stepWidthPx'])) {
+    result.stepWidthPx = Math.round(
+        clampNumber(
+            rawConfig['stepWidthPx'], MIN_STEP_WIDTH_PX, MAX_STEP_WIDTH_PX));
+  }
+  return result;
+}
+
+/**
+ * Parses UTF-8 JSON text from `center.json` into a validated partial config.
+ * Returns `{}` when absent, empty, or invalid JSON.
+ * @param {*} rawText
+ * @return {!Object}
+ */
+export function parseFileConfig(rawText) {
+  if (typeof rawText !== 'string' || rawText.trim() === '') {
+    return {};
+  }
+  try {
+    const parsed = JSON.parse(rawText);
+    return normalizeFileConfig(parsed);
+  } catch (error) {
+    return {};
+  }
+}
+
+/**
+ * Normalizes sparse interactive overrides stored in `shared('center.config')`.
+ * Only keys explicitly set by interactive commands are kept.
+ * @param {*} rawOverrides
+ * @return {!Object}
+ */
+export function normalizeConfigOverrides(rawOverrides) {
+  if (!isRecord(rawOverrides)) {
+    return {};
+  }
+  const overrides = {};
+  if (isPositiveFinite(rawOverrides['columns'])) {
+    overrides.columns = Math.round(
+        clampNumber(rawOverrides['columns'], MIN_COLUMNS, MAX_COLUMNS));
+  }
+  if (isPositiveFinite(rawOverrides['widthPx'])) {
+    overrides.widthPx = Math.round(
+        clampNumber(rawOverrides['widthPx'], MIN_WIDTH_PX, MAX_WIDTH_PX));
+  }
+  if (typeof rawOverrides['autoCenter'] === 'boolean') {
+    overrides.autoCenter = rawOverrides['autoCenter'];
+  }
+  return overrides;
+}
+
+/**
+ * Merges base defaults, `center.json` settings, and interactive overrides.
+ * Precedence: defaults < `fileConfig` < `rawOverrides`.
+ * @param {*=} fileConfig
+ * @param {*=} rawOverrides
+ * @return {!{
+ *   columns: number,
+ *   widthPx: ?number,
+ *   autoCenter: boolean,
+ *   stepColumns: number,
+ *   stepWidthPx: number,
+ * }}
+ */
+export function resolveConfig(fileConfig = null, rawOverrides = null) {
+  const fromFile = normalizeFileConfig(fileConfig);
+  const fromOverrides = normalizeConfigOverrides(rawOverrides);
+  return {
+    columns: DEFAULT_COLUMNS,
+    widthPx: null,
+    autoCenter: false,
+    stepColumns: DEFAULT_STEP_COLUMNS,
+    stepWidthPx: DEFAULT_STEP_WIDTH_PX,
+    ...fromFile,
+    ...fromOverrides,
+  };
+}
+
+/**
+ * Normalizes a standalone configuration object into a full validated config.
+ * @param {*} rawConfig
+ * @return {!{
+ *   columns: number,
+ *   widthPx: ?number,
+ *   autoCenter: boolean,
+ *   stepColumns: number,
+ *   stepWidthPx: number,
+ * }}
  */
 export function normalizeConfig(rawConfig) {
-  const source = isRecord(rawConfig) ? rawConfig : {};
-  const rawColumns = source['columns'];
-  const columns = isPositiveFinite(rawColumns)
-      ? Math.round(clampNumber(rawColumns, MIN_COLUMNS, MAX_COLUMNS))
-      : DEFAULT_COLUMNS;
-  const rawWidthPx = source['widthPx'];
-  const widthPx = isPositiveFinite(rawWidthPx)
-      ? Math.round(clampNumber(rawWidthPx, MIN_WIDTH_PX, MAX_WIDTH_PX))
-      : null;
-  const autoCenter = source['autoCenter'] === true;
-  return {columns, widthPx, autoCenter};
+  return resolveConfig(rawConfig, null);
 }
 
 /**
@@ -377,36 +511,45 @@ export function shouldAutoCenter(
 }
 
 /**
- * Returns a new normalized config with its width adjusted or reset.
- * @param {!{columns: number, widthPx: ?number, autoCenter: boolean}} config
+ * Computes the next sparse interactive overrides for a width action.
+ *
+ * `reset` removes interactive width overrides (`columns` and `widthPx`) so the
+ * effective width falls back to `center.json` (or `DEFAULT_COLUMNS`).
+ *
+ * @param {!{
+ *   columns: number,
+ *   widthPx: ?number,
+ *   autoCenter: boolean,
+ *   stepColumns: number,
+ *   stepWidthPx: number,
+ * }} effectiveConfig
+ * @param {!Object} overrides Current normalized interactive overrides.
  * @param {string} action One of `'wider'`, `'narrower'`, `'reset'`.
- * @return {!{columns: number, widthPx: ?number, autoCenter: boolean}}
+ * @return {!Object}
  */
-export function adjustConfigWidth(config, action) {
+export function applyWidthOverride(effectiveConfig, overrides, action) {
+  const nextOverrides = {};
+  if (typeof overrides['autoCenter'] === 'boolean') {
+    nextOverrides.autoCenter = overrides['autoCenter'];
+  }
   if (action === 'reset') {
-    return {
-      columns: DEFAULT_COLUMNS,
-      widthPx: null,
-      autoCenter: config.autoCenter,
-    };
+    return nextOverrides;
   }
   const sign = action === 'wider' ? 1 : -1;
-  if (config.widthPx !== null) {
+  if (effectiveConfig.widthPx !== null) {
     const nextPx = clampNumber(
-        config.widthPx + sign * STEP_WIDTH_PX, MIN_WIDTH_PX, MAX_WIDTH_PX);
-    return {
-      columns: config.columns,
-      widthPx: Math.round(nextPx),
-      autoCenter: config.autoCenter,
-    };
+        effectiveConfig.widthPx + sign * effectiveConfig.stepWidthPx,
+        MIN_WIDTH_PX,
+        MAX_WIDTH_PX);
+    nextOverrides.widthPx = Math.round(nextPx);
+    return nextOverrides;
   }
   const nextColumns = clampNumber(
-      config.columns + sign * STEP_COLUMNS, MIN_COLUMNS, MAX_COLUMNS);
-  return {
-    columns: Math.round(nextColumns),
-    widthPx: null,
-    autoCenter: config.autoCenter,
-  };
+      effectiveConfig.columns + sign * effectiveConfig.stepColumns,
+      MIN_COLUMNS,
+      MAX_COLUMNS);
+  nextOverrides.columns = Math.round(nextColumns);
+  return nextOverrides;
 }
 
 /**
@@ -578,13 +721,22 @@ export class CenterController {
   /**
    * Handles `center.wider`, `center.narrower`, and `center.reset`.
    * @param {string} command
-   * @param {!{columns: number, widthPx: ?number, autoCenter: boolean}} config
+   * @param {!Object} fileConfig
+   * @param {!{
+   *   columns: number,
+   *   widthPx: ?number,
+   *   autoCenter: boolean,
+   *   stepColumns: number,
+   *   stepWidthPx: number,
+   * }} config
+   * @param {!Object} overrides
    * @param {?Object} appSettings
    * @return {!Array<!Object>}
    */
-  handleWidthCommand_(command, config, appSettings) {
-    const nextConfig = adjustConfigWidth(config, command);
-    const effects = [{type: 'saveConfig', config: nextConfig}];
+  handleWidthCommand_(command, fileConfig, config, overrides, appSettings) {
+    const nextOverrides = applyWidthOverride(config, overrides, command);
+    const nextConfig = resolveConfig(fileConfig, nextOverrides);
+    const effects = [{type: 'saveConfig', config: nextOverrides}];
     if (!this.activeOverlay) {
       return effects;
     }
@@ -599,20 +751,29 @@ export class CenterController {
 
   /**
    * Handles `center.auto` by toggling auto-center and syncing the active tab.
-   * @param {!{columns: number, widthPx: ?number, autoCenter: boolean}} config
+   * @param {!Object} fileConfig
+   * @param {!{
+   *   columns: number,
+   *   widthPx: ?number,
+   *   autoCenter: boolean,
+   *   stepColumns: number,
+   *   stepWidthPx: number,
+   * }} config
+   * @param {!Object} overrides
    * @param {?Object} focusedState
    * @param {!Array<!Object>} allPanes
    * @param {?Object} appSettings
    * @return {!Array<!Object>}
    */
-  handleAutoCommand_(config, focusedState, allPanes, appSettings) {
-    const nextConfig = {
-      columns: config.columns,
-      widthPx: config.widthPx,
+  handleAutoCommand_(
+      fileConfig, config, overrides, focusedState, allPanes, appSettings) {
+    const nextOverrides = {
+      ...overrides,
       autoCenter: !config.autoCenter,
     };
+    const nextConfig = resolveConfig(fileConfig, nextOverrides);
     this.optedOutTab = null;
-    const effects = [{type: 'saveConfig', config: nextConfig}];
+    const effects = [{type: 'saveConfig', config: nextOverrides}];
     if (!nextConfig.autoCenter && this.activeOverlay &&
         this.activeOverlay.auto) {
       effects.push(...this.closeActive_(false));
@@ -652,7 +813,9 @@ export class CenterController {
    * @return {!Array<!Object>}
    */
   handleCommand(command, snapshot) {
-    const config = normalizeConfig(snapshot.config);
+    const fileConfig = normalizeFileConfig(snapshot.fileConfig);
+    const overrides = normalizeConfigOverrides(snapshot.config);
+    const config = resolveConfig(fileConfig, overrides);
     const runtime = normalizeRuntime(snapshot.runtime);
     const allPanes = Array.isArray(snapshot.panes) ? snapshot.panes : [];
     const allTerminals = Array.isArray(snapshot.terminals)
@@ -669,11 +832,12 @@ export class CenterController {
       return this.handleToggle_(config, focusedState, allPanes, appSettings);
     }
     if (command === 'wider' || command === 'narrower' || command === 'reset') {
-      return this.handleWidthCommand_(command, config, appSettings);
+      return this.handleWidthCommand_(
+          command, fileConfig, config, overrides, appSettings);
     }
     if (command === 'auto') {
       return this.handleAutoCommand_(
-          config, focusedState, allPanes, appSettings);
+          fileConfig, config, overrides, focusedState, allPanes, appSettings);
     }
     return [];
   }
@@ -717,7 +881,9 @@ export class CenterController {
    * @return {!Array<!Object>}
    */
   reconcile(snapshot) {
-    const config = normalizeConfig(snapshot.config);
+    const fileConfig = normalizeFileConfig(snapshot.fileConfig);
+    const overrides = normalizeConfigOverrides(snapshot.config);
+    const config = resolveConfig(fileConfig, overrides);
     const runtime = normalizeRuntime(snapshot.runtime);
     const allPanes = Array.isArray(snapshot.panes) ? snapshot.panes : [];
     const allTerminals = Array.isArray(snapshot.terminals)
