@@ -1,0 +1,5 @@
+# herdr-app writes editor typings into each mod folder it loads
+mods/*/gpui-kit.d.ts
+mods/*/jsconfig.json
+node_modules/
+.DS_Store

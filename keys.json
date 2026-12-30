@@ -1,0 +1,9 @@
+{
+  "global": {
+    "ctrl-space shift-z": "center.toggle",
+    "ctrl-space shift-right": "center.wider",
+    "ctrl-space shift-left": "center.narrower",
+    "ctrl-space shift-r": "center.reset",
+    "ctrl-space shift-a": "center.auto"
+  }
+}

@@ -1,0 +1,44 @@
+{
+  "place": "none",
+  "title": "Center",
+  "overlay": {
+    "kind": "window",
+    "key": "center",
+    "keep": true,
+    "frame": "none",
+    "width": 1,
+    "height": 1
+  },
+  "palette": [
+    {
+      "title": "Toggle Center",
+      "command": "center.toggle",
+      "group": "Center",
+      "words": "zen focus column width"
+    },
+    {
+      "title": "Center: Wider",
+      "command": "center.wider",
+      "group": "Center",
+      "words": "increase expand columns"
+    },
+    {
+      "title": "Center: Narrower",
+      "command": "center.narrower",
+      "group": "Center",
+      "words": "decrease shrink columns"
+    },
+    {
+      "title": "Center: Reset Width",
+      "command": "center.reset",
+      "group": "Center",
+      "words": "default 103 columns"
+    },
+    {
+      "title": "Center: Toggle Auto-Center",
+      "command": "center.auto",
+      "group": "Center",
+      "words": "automatic lone pane"
+    }
+  ]
+}
