@@ -19,7 +19,7 @@ fixed-width column on wide screens, without cloning or editing the shipped `main
 
 - `mods/center/logic.js` owns all width math, overlay spec construction, and state transitions in
   a pure `CenterController` class with no GPUI or `herdr` imports.
-- Width defaults to `103` columns and converts to unzoomed logical pixels using
+- Width defaults to `120` columns and converts to unzoomed logical pixels using
   `settings().font_size`, `settings().terminal_cell_width`, and `settings().terminal_padding[0]`
   so app zoom scales text, padding, and column width together. An explicit `widthPx` in
   `shared("center.config")` overrides the column calculation.

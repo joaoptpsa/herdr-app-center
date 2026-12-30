@@ -91,14 +91,14 @@ describe('normalizeConfig and normalizeRuntime', () => {
 });
 
 describe('columnsToPixels and computeCenterGeometry', () => {
-  it('converts 103 columns using font_size, cell width, and padding', () => {
-    const pixels = columnsToPixels(103, {
+  it('converts 120 columns using font_size, cell width, and padding', () => {
+    const pixels = columnsToPixels(120, {
       font_size: 14,
       terminal_cell_width: 1,
       terminal_padding: [10, 6],
     });
-    // 103 * (14 * 0.6 * 1) + 2 * 10 = 865.2 + 20 = 885.2 -> 886
-    assert.equal(pixels, 886);
+    // 120 * (14 * 0.6 * 1) + 2 * 10 = 1008 + 20 = 1028
+    assert.equal(pixels, 1028);
   });
 
   it('respects terminal_cell_width clamping and custom padding', () => {
@@ -120,7 +120,7 @@ describe('columnsToPixels and computeCenterGeometry', () => {
   });
 
   it('returns centered mode on wide screens and clamps on narrow ones', () => {
-    const config = normalizeConfig({columns: 103});
+    const config = normalizeConfig({columns: 120});
     const appSettings = {
       font_size: 14,
       terminal_cell_width: 1,
@@ -131,8 +131,8 @@ describe('columnsToPixels and computeCenterGeometry', () => {
     const wide = computeCenterGeometry(config, appSettings, 1920);
     assert.deepEqual(wide, {
       mode: 'centered',
-      targetPx: 886,
-      desiredPx: 886,
+      targetPx: 1028,
+      desiredPx: 1028,
       clamped: false,
     });
 
@@ -140,20 +140,20 @@ describe('columnsToPixels and computeCenterGeometry', () => {
     assert.deepEqual(narrow, {
       mode: 'full',
       targetPx: 720,
-      desiredPx: 886,
+      desiredPx: 1028,
       clamped: true,
     });
   });
 
   it('accounts for app zoom when comparing against viewport width', () => {
-    const config = normalizeConfig({columns: 103});
+    const config = normalizeConfig({columns: 120});
     const zoomed = {
       font_size: 14,
       terminal_cell_width: 1,
       terminal_padding: [10, 6],
       zoom: 2,
     };
-    // 1600 logical px / zoom 2 = 800 unzoomed px <= 886 desired -> clamped.
+    // 1600 logical px / zoom 2 = 800 unzoomed px <= 1028 desired -> clamped.
     const geometry = computeCenterGeometry(config, zoomed, 1600);
     assert.equal(geometry.mode, 'full');
     assert.equal(geometry.clamped, true);
@@ -161,7 +161,7 @@ describe('columnsToPixels and computeCenterGeometry', () => {
   });
 
   it('honors explicit widthPx override over columns', () => {
-    const config = normalizeConfig({columns: 103, widthPx: 960});
+    const config = normalizeConfig({columns: 120, widthPx: 960});
     const geometry = computeCenterGeometry(config, {zoom: 1}, 2560);
     assert.equal(geometry.mode, 'centered');
     assert.equal(geometry.targetPx, 960);
@@ -172,7 +172,7 @@ describe('columnsToPixels and computeCenterGeometry', () => {
 describe('buildCenterOverlaySpec', () => {
   it('builds a frameless full-window dialog with spacers and sentinel', () => {
     const spec = buildCenterOverlaySpec(
-        't7', {mode: 'centered', targetPx: 886}, 'tok-1');
+        't7', {mode: 'centered', targetPx: 1028}, 'tok-1');
     assert.equal(spec.kind, 'dialog');
     assert.equal(spec.frame, 'none');
     assert.equal(spec.modal, true);
@@ -197,7 +197,7 @@ describe('buildCenterOverlaySpec', () => {
     });
     assert.deepEqual(row.children[1], {
       type: 'block',
-      size: {px: 886},
+      size: {px: 1028},
       content: {terminal: 't7'},
     });
     assert.deepEqual(row.children[2], {
@@ -238,15 +238,15 @@ describe('resolveTargetTerminal and adjustConfigWidth', () => {
     assert.equal(modPaneTarget, null);
   });
 
-  it('steps columns or widthPx and resets to 103 while keeping autoCenter',
+  it('steps columns or widthPx and resets to 120 while keeping autoCenter',
       () => {
-        const base = normalizeConfig({columns: 103, autoCenter: true});
+        const base = normalizeConfig({columns: 120, autoCenter: true});
         const wider = adjustConfigWidth(base, 'wider');
-        assert.equal(wider.columns, 103 + STEP_COLUMNS);
+        assert.equal(wider.columns, 120 + STEP_COLUMNS);
         assert.equal(wider.autoCenter, true);
 
         const narrower = adjustConfigWidth(wider, 'narrower');
-        assert.equal(narrower.columns, 103);
+        assert.equal(narrower.columns, 120);
 
         const customPx = normalizeConfig({widthPx: 900, autoCenter: true});
         assert.equal(
@@ -274,7 +274,7 @@ describe('CenterController commands and lifecycle', () => {
     assert.equal(openEffects.length, 1);
     assert.equal(openEffects[0].type, 'open');
     assert.equal(controller.activeOverlay.terminal, 't1');
-    assert.equal(controller.activeOverlay.targetPx, 886);
+    assert.equal(controller.activeOverlay.targetPx, 1028);
 
     const closeEffects = controller.handleCommand('toggle', snapshot);
     assert.deepEqual(closeEffects, [{type: 'close', overlayId: 'ov-1'}]);
@@ -313,18 +313,18 @@ describe('CenterController commands and lifecycle', () => {
     const widerEffects = applyOpenEffects(
         controller, controller.handleCommand('wider', snapshot), 'ov-w');
     assert.equal(widerEffects[0].type, 'saveConfig');
-    assert.equal(widerEffects[0].config.columns, 113);
+    assert.equal(widerEffects[0].config.columns, 130);
     assert.equal(widerEffects[1].type, 'close');
     assert.equal(widerEffects[1].overlayId, 'ov-1');
     assert.equal(widerEffects[2].type, 'open');
-    assert.ok(controller.activeOverlay.targetPx > 886);
+    assert.ok(controller.activeOverlay.targetPx > 1028);
 
     const narrowerSnapshot = makeSnapshot({config: widerEffects[0].config});
     const resetEffects = applyOpenEffects(
         controller, controller.handleCommand('reset', narrowerSnapshot), 'r');
     assert.equal(resetEffects[0].type, 'saveConfig');
     assert.equal(resetEffects[0].config.columns, DEFAULT_COLUMNS);
-    assert.equal(controller.activeOverlay.targetPx, 886);
+    assert.equal(controller.activeOverlay.targetPx, 1028);
   });
 
   it('auto-centers lone panes and respects manual opt-out per tab', () => {
@@ -482,13 +482,13 @@ describe('CenterController commands and lifecycle', () => {
     applyOpenEffects(controller, controller.handleCommand('toggle', wide));
     assert.equal(controller.activeOverlay.mode, 'centered');
 
-    // Still wide (1920 > 886): flex spacers handle it with zero rebuild.
+    // Still wide (1920 > 1028): flex spacers handle it with zero rebuild.
     const stillWide = makeSnapshot({
       runtime: {token: null, viewportWidth: 1920, closedToken: null},
     });
     assert.deepEqual(controller.reconcile(stillWide), []);
 
-    // Narrow (720 <= 886): switches to full-width flexible mode.
+    // Narrow (720 <= 1028): switches to full-width flexible mode.
     const narrow = makeSnapshot({
       runtime: {token: null, viewportWidth: 720, closedToken: null},
     });
@@ -499,7 +499,7 @@ describe('CenterController commands and lifecycle', () => {
     assert.equal(toNarrow[1].type, 'open');
     assert.equal(controller.activeOverlay.mode, 'full');
 
-    // Widening back above 886 restores centered mode.
+    // Widening back above 1028 restores centered mode.
     const backWide = applyOpenEffects(
         controller, controller.reconcile(stillWide), 'wide');
     assert.equal(backWide.length, 2);
@@ -534,7 +534,7 @@ describe('CenterController commands and lifecycle', () => {
         const snapshot = makeSnapshot();
         applyOpenEffects(
             controller, controller.handleCommand('toggle', snapshot));
-        assert.equal(controller.activeOverlay.targetPx, 886);
+        assert.equal(controller.activeOverlay.targetPx, 1028);
 
         const largerFont = makeSnapshot({
           settings: {
@@ -549,7 +549,7 @@ describe('CenterController commands and lifecycle', () => {
         assert.equal(resizeEffects.length, 2);
         assert.equal(resizeEffects[0].type, 'close');
         assert.equal(resizeEffects[1].type, 'open');
-        assert.ok(controller.activeOverlay.targetPx > 886);
+        assert.ok(controller.activeOverlay.targetPx > 1028);
       });
 
   it('closes auto-opened overlay when auto is toggled off', () => {

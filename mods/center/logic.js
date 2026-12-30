@@ -13,8 +13,8 @@ export const CONFIG_SHARED_KEY = 'center.config';
 /** Shared-store key for live sentinel-to-controller coordination. */
 export const RUNTIME_SHARED_KEY = 'center.runtime';
 
-/** Default centered terminal width in columns (matching tmux-center). */
-export const DEFAULT_COLUMNS = 103;
+/** Default centered terminal width in columns. */
+export const DEFAULT_COLUMNS = 120;
 
 /** Minimum allowed column width. */
 export const MIN_COLUMNS = 40;

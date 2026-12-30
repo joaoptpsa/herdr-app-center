@@ -47,7 +47,7 @@ Every command is available from `keys.json`, `herdr-app do`, and the Command Pal
 | `center.off` | Uncenter the active terminal |
 | `center.wider` | Increase centered width by 10 columns (or 80 px with explicit `widthPx`) |
 | `center.narrower` | Decrease centered width by 10 columns (or 80 px with explicit `widthPx`) |
-| `center.reset` | Reset centered width to the default 103 columns |
+| `center.reset` | Reset centered width to the default 120 columns |
 | `center.auto` | Toggle automatic centering for single-pane tabs |
 
 ## Configuration
@@ -56,13 +56,13 @@ Settings persist in Herdr's shared store under `center.config` (`~/.config/herdr
 
 ```json
 {
-  "columns": 103,
+  "columns": 120,
   "widthPx": null,
   "autoCenter": false
 }
 ```
 
-- `columns`: target width in terminal columns (default `103`, clamped to `40..300`), converted to unzoomed logical pixels from `settings().font_size`, `settings().terminal_cell_width`, and `settings().terminal_padding[0]`.
+- `columns`: target width in terminal columns (default `120`, clamped to `40..300`), converted to unzoomed logical pixels from `settings().font_size`, `settings().terminal_cell_width`, and `settings().terminal_padding[0]`.
 - `widthPx`: optional explicit unzoomed pixel width (`320..4000`) that overrides `columns`.
 - `autoCenter`: when `true`, automatically centers lone terminal panes; uncentering a tab opts that tab out until you switch tabs.
 
